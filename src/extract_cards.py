@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
-"""
-Extracts playing cards from scans, straightens them and saves
-each card as a separate image file.
 
-Installation:
-    pip install opencv-python numpy
+# Copyright (c) 2026 Fritz Hund
+# Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+# and associated documentation files (the “Software”), to deal in the Software without restriction,
+# aincluding without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
+# and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so,
+# subject to the following conditions:
+# 
+# The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+# 
+# THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+# TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+# THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+# TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-Examples:
-    python extract_cards.py scans/ cards/
-    python extract_cards.py scans/ cards/ --portrait --shrink 4 --debug
-"""
+
 import argparse
 from pathlib import Path
 
@@ -17,7 +22,6 @@ import cv2
 from tqdm import tqdm
 import numpy as np
 import math
-import time
 
 EXTENSIONS = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp"}
 
@@ -71,7 +75,7 @@ def order_points(pts):
     )
 
 
-def get_extraction_masks(img):
+def get_extraction_masks(img, lab_threshold=12, gray_threshold_inverse=70):
     """Combine LAB color detection and grayscale detection."""
     # --- LAB color detection ---
     lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
@@ -89,7 +93,7 @@ def get_extraction_masks(img):
 
     distance = np.sqrt((A.astype(np.float32) - bg_a) ** 2 + (B.astype(np.float32) - bg_b) ** 2)
 
-    lab_mask = np.where(distance > 12, 255, 0).astype(np.uint8)
+    lab_mask = np.where(distance > lab_threshold, 255, 0).astype(np.uint8)
 
     # --- Grayscale detection ---
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
@@ -103,7 +107,7 @@ def get_extraction_masks(img):
     bg_gray = np.median(border_gray)
 
     # Detect dark pixels relative to background
-    gray_threshold = max(0, bg_gray - 70)
+    gray_threshold = max(0, bg_gray - gray_threshold_inverse)
 
     gray_mask = np.where(gray < gray_threshold, 255, 0).astype(np.uint8)
 
@@ -117,7 +121,7 @@ def get_extraction_masks(img):
 
     return final_mask, {"GRAY": gray_mask, "LAB": lab_mask}
 
-def find_contours_of_components(img, mask, min_area_ratio):
+def find_contours_of_components(img, mask, min_area_ratio, rows=6):
     contours, _ = cv2.findContours(
         mask,
         cv2.RETR_EXTERNAL,
@@ -132,10 +136,10 @@ def find_contours_of_components(img, mask, min_area_ratio):
     ]
 
     # Sort row by row
-    row_height = img.shape[0] / 6
+    row_height = img.shape[0] / rows
 
     def sort_key(c):
-        x, y, w, h = cv2.boundingRect(c)
+        x, y, _, h = cv2.boundingRect(c)
         return (round((y + h / 2) / row_height), x)
 
     return sorted(contours, key=sort_key)
@@ -250,8 +254,8 @@ def command_extract(args):
             tqdm.write(f"  Could not read {file.name}, skipped.")
             continue
 
-        extraction_mask, debug_masks = get_extraction_masks(scan)
-        contours = find_contours_of_components(scan, extraction_mask, args.min_area)
+        extraction_mask, debug_masks = get_extraction_masks(scan, args.threshold_lab, args.threshold_gray)
+        contours = find_contours_of_components(scan, extraction_mask, args.min_area, args.rows)
         
         debug_img = None
         if args.debug:
@@ -419,12 +423,15 @@ def main():
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     # extract command
-    parser_extract = subparsers.add_parser("extract", help="Extract and straighten cards/tokens of the same type from a scan.")
+    parser_extract = subparsers.add_parser("extract", help="Extract and straighten cards/tokens of the same type from a scan. Extracted cards/tokens are sorted the same way they are extracted (from top left to bottem right; row by row)")
     parser_extract.add_argument("input", type=Path, help="Folder with scans (or a single file)")
     parser_extract.add_argument("output", type=Path, help="Output folder for the individual cards/tokens")
     parser_extract.add_argument("--format", default="png", choices=["jpg", "jpeg", "png"], help="Output format (default: png)")
     parser_extract.add_argument("--shape", default="rectangle", choices=["rectangle", "circle"], help="Shape of the cards/tokens")
+    parser_extract.add_argument("--threshold-lab", type=int, default=12, help="Threshold to detect colors (default: 12)")
+    parser_extract.add_argument("--threshold-gray", type=int, default=70, help="Threshold to detect non-white pixels (default: 70)")
     parser_extract.add_argument("--min-area", type=float, default=0.02, help="Minimum card/token size as a fraction of the scan area (default: 0.02)")
+    parser_extract.add_argument("--rows", type=int, default=6, help="Rows of cards/tokens. This is only used for sorting the extracted cards/tokens (default: 6)")
     parser_extract.add_argument("--shrink", type=int, default=10, help="Pixels to trim from every side (default: 10)")
     parser_extract.add_argument("--portrait", action="store_true", help="Rotate all cards/tokens to portrait (90 degree clockwise)")
     parser_extract.add_argument("--portrait-cc", action="store_true", help="Rotate all cards/tokens to portrait (90 degree counterclockwise)")
