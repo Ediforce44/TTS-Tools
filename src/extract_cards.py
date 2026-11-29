@@ -439,7 +439,7 @@ def main():
     parser_extract.add_argument("--debug", action="store_true", help="Save debug images to help you adjust the option values")
 
     # scale command
-    parser_scale = subparsers.add_parser("scale", help="Scales every card/token to a fixed size.")
+    parser_scale = subparsers.add_parser("resize", help="Resizes every card/token to a fixed size.")
     parser_scale.add_argument("input", type=Path, help="Folder with cards/tokens (or a single card/token)")
     parser_scale.add_argument("output", type=Path, help="Output folder for the scaled cards/tokens")
     parser_scale.add_argument("--format", default="png", choices=["jpg", "jpeg", "png"], help="Output format (default: png)")
@@ -474,7 +474,7 @@ def main():
     # Execute commands
     if args.command == "extract":
         command_extract(args)
-    elif args.command == "scale":
+    elif args.command == "resize":
         command_scale(args)
     elif args.command == "preprocess":
         command_preprocess(args)
