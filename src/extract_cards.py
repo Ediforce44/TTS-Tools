@@ -279,7 +279,7 @@ def command_extract(args):
         
         tqdm.write(f"{file.name}: {len(contours)} component(s) found")
         total_comp_extracted += len(contours)
-    print(f"\nDone: {total_comp_extracted} components saved to '{args.output}'.")
+    print(f"Done: {total_comp_extracted} components extracted.")
 
 
 def command_scale(args):
